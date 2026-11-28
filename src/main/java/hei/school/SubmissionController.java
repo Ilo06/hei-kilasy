@@ -99,7 +99,8 @@ public class SubmissionController {
             double raw = ((BigDecimal) row.get("raw_points")).doubleValue();
             double max = ((BigDecimal) row.get("max_points")).doubleValue();
             result.put("rawPoints", raw);
-            result.put("grade", Math.round(raw / max * 20 * 10) / 10.0);
+            result.put("grade", GradeReport.penalizedGrade((BigDecimal) row.get("raw_points"),
+                    (BigDecimal) row.get("max_points"), submittedAt, deadline).doubleValue());
             result.put("feedback", row.get("feedback"));
         }
         return ResponseEntity.ok(result);
@@ -130,11 +131,13 @@ public class SubmissionController {
         jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
                 points, feedback, id);
 
-        // grade out of 20
-        double grade = Math.round(points / max * 20 * 10) / 10.0;
-
         LocalDate deadline = ((java.sql.Date) row.get("deadline")).toLocalDate();
         LocalDateTime submittedAt = ((Timestamp) row.get("submitted_at")).toLocalDateTime();
+
+        // grade out of 20, late-submission penalty included
+        double grade = GradeReport.penalizedGrade(BigDecimal.valueOf(points),
+                (BigDecimal) row.get("max_points"), submittedAt, deadline).doubleValue();
+
         boolean late = submittedAt.toLocalDate().isAfter(deadline);
 
         // notify the student by email
